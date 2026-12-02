@@ -10,9 +10,15 @@ import pytest
 from app.config import Settings
 from app.engines.base import EngineError
 from app.engines.paddle import parse_result
-from app.engines.qwen import QwenEngine, estimate_cost_usd, parse_qwen_content
+from app.engines.qwen import (
+    QwenEngine,
+    estimate_cost_usd,
+    parse_categories,
+    parse_qwen_content,
+)
 from app.engines.qwen_catalog import QwenCatalogEntry
 from app.engines.registry import create_registry
+from app.schemas import ReportCategories
 
 
 def _make_engine(handler, *, model_id: str = "qwen3.5-ocr") -> QwenEngine:
@@ -279,3 +285,118 @@ def test_create_registry_tolerates_discovery_failure() -> None:
         assert registry.default_id == "paddle"
     finally:
         registry.close()
+
+
+def test_engine_categorizes_text() -> None:
+    calls: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "patient_name": "Ada Lovelace",
+                                    "title": "Bacterial conjunctivitis",
+                                    "diagnosis": "Conjunctivitis",
+                                    "notes": None,
+                                }
+                            )
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 900, "completion_tokens": 25},
+            },
+        )
+
+    engine = _make_engine(handler)
+    try:
+        categories = engine.categorize("Ada Lovelace presented with conjunctivitis.")
+    finally:
+        engine.close()
+
+    assert categories is not None
+    assert categories.patient_name == "Ada Lovelace"
+    assert categories.title == "Bacterial conjunctivitis"
+    assert categories.diagnosis == "Conjunctivitis"
+    assert categories.notes is None
+
+    body = calls[0]
+    assert body["model"] == "qwen3.5-ocr"
+    texts = [
+        part["text"]
+        for part in body["messages"][0]["content"]
+        if part.get("type") == "text"
+    ]
+    assert any("patient_name" in text for text in texts)
+    assert any("Ada Lovelace presented with conjunctivitis." in text for text in texts)
+
+
+def test_engine_categorize_returns_none_when_unparseable() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "Sorry, I can't help with that."}}]},
+        )
+
+    engine = _make_engine(handler)
+    try:
+        assert engine.categorize("some report text") is None
+    finally:
+        engine.close()
+
+
+def test_engine_categorize_raises_on_api_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            401,
+            json={"error": {"message": "invalid api key"}},
+            request=request,
+        )
+
+    engine = _make_engine(handler)
+    try:
+        with pytest.raises(EngineError):
+            engine.categorize("some report text")
+    finally:
+        engine.close()
+
+
+def test_parse_categories_full_object() -> None:
+    categories = parse_categories(
+        '{"patient_name": "Ada", "title": "T", "diagnosis": "D", "notes": "N"}'
+    )
+    assert categories is not None
+    assert categories == ReportCategories(patient_name="Ada", title="T", diagnosis="D", notes="N")
+
+
+def test_parse_categories_partial_and_nulls() -> None:
+    categories = parse_categories('{"diagnosis": "Influenza"}')
+    assert categories is not None
+    assert categories.patient_name is None
+    assert categories.title is None
+    assert categories.diagnosis == "Influenza"
+    assert categories.notes is None
+
+
+def test_parse_categories_ignores_non_string_values() -> None:
+    categories = parse_categories('{"patient_name": 42, "title": " ok "}')
+    assert categories is not None
+    assert categories.patient_name is None
+    assert categories.title == "ok"
+
+
+def test_parse_categories_strips_fences_and_prose() -> None:
+    categories = parse_categories('```json\n{"title": "Report title"}\n```')
+    assert categories is not None
+    assert categories.title == "Report title"
+
+
+def test_parse_categories_returns_none_without_object() -> None:
+    assert parse_categories("no json here") is None
+    assert parse_categories("") is None
+    assert parse_categories(None) is None

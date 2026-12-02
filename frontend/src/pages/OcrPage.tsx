@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, fetchModels, runOcr } from "../api";
-import type { CatalogModel, OcrResult } from "../api";
+import type { CatalogModel, OcrResult, ReportCategories } from "../api";
 import { useAuth } from "../auth";
 
 interface SelectedImage {
@@ -9,6 +9,27 @@ interface SelectedImage {
   name: string;
   size: number;
   url: string;
+}
+
+function CategoriesView({ categories }: { categories: ReportCategories }) {
+  const entries: Array<[string, string | null]> = [
+    ["Patient name", categories.patient_name],
+    ["Title", categories.title],
+    ["Diagnosis", categories.diagnosis],
+    ["Notes", categories.notes],
+  ];
+  const rows = entries.filter((entry): entry is [string, string] => entry[1] !== null);
+  if (rows.length === 0) return null;
+  return (
+    <dl className="details">
+      {rows.map(([label, value]) => (
+        <Fragment key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
 }
 
 export default function OcrPage() {
@@ -174,6 +195,7 @@ export default function OcrPage() {
         <section className="card">
           <h2>Result</h2>
           <pre className="result-text">{result.text || "No text found"}</pre>
+          {result.categories && <CategoriesView categories={result.categories} />}
           <dl className="details">
             <dt>Model</dt>
             <dd>{result.model.label ?? result.model.id}</dd>

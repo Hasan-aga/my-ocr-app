@@ -7,6 +7,19 @@ class OcrLine(BaseModel):
     box: list[float] | None = None
 
 
+class ReportCategories(BaseModel):
+    """Document-level categories extracted from OCR output.
+
+    All fields are optional: the structure is variable and a field is null
+    when the text does not state it.
+    """
+
+    patient_name: str | None = None
+    title: str | None = None
+    diagnosis: str | None = None
+    notes: str | None = None
+
+
 class ImageInfo(BaseModel):
     width: int
     height: int
@@ -52,6 +65,7 @@ class OcrResponse(BaseModel):
     text: str
     lines: list[OcrLine]
     line_count: int
+    categories: ReportCategories | None = None
     image: ImageInfo
     model: ModelInfo
     usage: UsageInfo | None = None

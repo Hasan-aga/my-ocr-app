@@ -22,10 +22,18 @@ export interface OcrUsage {
   estimated_cost_usd: number | null;
 }
 
+export interface ReportCategories {
+  patient_name: string | null;
+  title: string | null;
+  diagnosis: string | null;
+  notes: string | null;
+}
+
 export interface OcrResult {
   text: string;
   lines: { text: string; confidence: number; box: number[] | null }[];
   line_count: number;
+  categories: ReportCategories | null;
   image: {
     width: number;
     height: number;
