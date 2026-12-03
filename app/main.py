@@ -27,6 +27,7 @@ from app.schemas import (
     ModelsResponse,
     OcrLine,
     OcrResponse,
+    ReportCategories,
 )
 from app.security import (
     SlidingWindowLimiter,
@@ -200,6 +201,7 @@ def create_app(
         principal: Annotated[Principal, Depends(get_principal)],
         model: Annotated[str | None, Query()] = None,
         min_confidence: Annotated[float, Query(ge=0, le=1)] = 0.0,
+        categorize: Annotated[bool, Query()] = True,
     ) -> OcrResponse:
         active_settings: Settings = request.app.state.settings
         registry: EngineRegistry = request.app.state.registry
@@ -254,13 +256,18 @@ def create_app(
                 raise HTTPException(status_code=500, detail="OCR processing failed") from exc
 
             filtered = [line for line in lines if line.confidence >= min_confidence]
+            text = "\n".join(line.text for line in filtered)
+            categories: ReportCategories | None = None
+            if categorize and text.strip():
+                categories = await asyncio.to_thread(active_engine.categorize, text)
             return OcrResponse(
-                text="\n".join(line.text for line in filtered),
+                text=text,
                 lines=[
                     OcrLine(text=line.text, confidence=line.confidence, box=line.box)
                     for line in filtered
                 ],
                 line_count=len(filtered),
+                categories=categories,
                 image=ImageInfo(
                     width=prepared.width,
                     height=prepared.height,

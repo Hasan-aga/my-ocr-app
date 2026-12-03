@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw
 
 from app.config import Settings
 from app.engines.base import EngineResult, ParsedLine
-from app.schemas import ModelInfo
+from app.schemas import ModelInfo, ReportCategories
 
 PADDLE_ID = "paddle"
 
@@ -69,6 +69,11 @@ class PaddleEngine:
         if not results:
             return EngineResult(lines=[])
         return EngineResult(lines=parse_result(results[0]))
+
+    def categorize(self, text: str) -> ReportCategories | None:
+        # PaddleOCR is a plain text engine; only engines backed by a
+        # categorization-capable model can fill in report categories.
+        return None
 
     def warmup(self) -> None:
         image = Image.new("RGB", (640, 120), "white")

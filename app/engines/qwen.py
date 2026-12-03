@@ -1,5 +1,6 @@
 import base64
 import json
+import logging
 import time
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,9 @@ import httpx
 
 from app.engines.base import EngineError, EngineResult, EngineUsage, ParsedLine
 from app.engines.qwen_catalog import QwenCatalogEntry, catalog_entry
-from app.schemas import ModelInfo
+from app.schemas import ModelInfo, ReportCategories
+
+logger = logging.getLogger("my_ocr_app")
 
 PROMPT = (
     "You are an OCR engine for images of handwritten notes. "
@@ -19,6 +22,19 @@ PROMPT = (
     '[{"text": "<the line text>", "box": [x1, y1, x2, y2]}], where box is the '
     "axis-aligned bounding box of the line in pixel coordinates of the provided image. "
     "If a line was not recognized, omit it. If nothing is recognized, return []."
+)
+
+CATEGORIZE_PROMPT = (
+    "You are given the OCR text of a handwritten medical report. Classify the report "
+    "into these fields:\n"
+    "- patient_name: the patient's name, if it appears in the text\n"
+    "- title: a short title or heading of the report, if any\n"
+    "- diagnosis: the diagnosis or impression stated, if any\n"
+    "- notes: any other relevant findings or instructions, if any\n"
+    "Use only values that appear in the text; do not invent values or translate anything. "
+    "The OCR text may contain errors; classify what is actually written. "
+    'Return ONLY a JSON object with keys patient_name, title, diagnosis, notes; '
+    "each value is a string or null when the field is absent."
 )
 
 RETRY_STATUSES = {408, 429, 500, 502, 503, 504}
@@ -84,6 +100,38 @@ class QwenEngine:
         lines = parse_qwen_content(content)
         usage = self._usage(data)
         return EngineResult(lines=lines, usage=usage)
+
+    def categorize(self, text: str) -> ReportCategories | None:
+        """Classify OCR text into report categories via a second model call.
+
+        Returns None when the response cannot be parsed; callers degrade
+        gracefully because the OCR result is the primary output.
+        """
+        if not text.strip():
+            return None
+        payload = {
+            "model": self.id,
+            "temperature": 0,
+            "max_tokens": 512,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": CATEGORIZE_PROMPT},
+                        {"type": "text", "text": f"OCR text:\n{text}"},
+                    ],
+                }
+            ],
+        }
+        data = self._request(payload)
+        try:
+            content = data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            logger.warning(
+                "Qwen categorization response missing content; continuing without categories"
+            )
+            return None
+        return parse_categories(content)
 
     def _request(self, payload: dict[str, Any]) -> dict[str, Any]:
         attempt = 0
@@ -314,6 +362,71 @@ def parse_qwen_content(content: Any) -> list[ParsedLine]:
         if cleaned.endswith("```"):
             cleaned = cleaned[: -len("```")].rstrip()
     return [ParsedLine(text=cleaned, confidence=1.0, box=None)]
+
+
+def _extract_json_object(text: str) -> str | None:
+    start = text.find("{")
+    if start == -1:
+        return None
+    depth = 0
+    in_string = False
+    escaped = False
+    for index in range(start, len(text)):
+        char = text[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start : index + 1]
+    return None
+
+
+def _categories_value(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    stripped = value.strip()
+    return stripped or None
+
+
+def parse_categories(content: Any) -> ReportCategories | None:
+    text = _content_to_text(content).strip()
+    if not text:
+        return None
+    cleaned = text
+    for marker in ("```json", "```"):
+        if cleaned.startswith(marker):
+            cleaned = cleaned[len(marker) :].lstrip()
+        if cleaned.endswith("```"):
+            cleaned = cleaned[: -len("```")].rstrip()
+    for candidate in (cleaned, text):
+        object_text = _extract_json_object(candidate)
+        if object_text is None:
+            continue
+        try:
+            data = json.loads(object_text)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        return ReportCategories(
+            patient_name=_categories_value(data.get("patient_name")),
+            title=_categories_value(data.get("title")),
+            diagnosis=_categories_value(data.get("diagnosis")),
+            notes=_categories_value(data.get("notes")),
+        )
+    logger.warning("Qwen categorization response has no parseable JSON object: %r", text[:200])
+    return None
 
 
 def estimate_cost_usd(

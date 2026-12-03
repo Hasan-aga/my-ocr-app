@@ -7,6 +7,7 @@ from PIL import Image
 from app.config import Settings
 from app.engines.registry import EngineRegistry
 from app.main import create_app
+from app.schemas import ReportCategories
 from tests.conftest import FakeEngine
 
 AUTH = {"Authorization": "Bearer test-key-1234567890"}
@@ -237,3 +238,64 @@ def test_image_within_resize_limit(client: TestClient) -> None:
     payload = response.json()
     assert payload["image"]["width"] == 2000
     assert payload["image"]["height"] == 40
+
+
+def _categorizing_app(engine: FakeEngine, tmp_path: Path) -> TestClient:
+    app = create_app(
+        settings=Settings(
+            api_key="test-key-1234567890",
+            warmup=False,
+            data_dir=str(tmp_path / "data"),
+            admin_username=None,
+            admin_password=None,
+        ),
+        registry=EngineRegistry({"fake": engine}, default_id="fake"),
+    )
+    return TestClient(app)
+
+
+def test_ocr_categorization_populated(image_bytes: bytes, tmp_path: Path) -> None:
+    engine = FakeEngine(
+        categorized=ReportCategories(
+            patient_name="Ada Lovelace",
+            title="Bacterial conjunctivitis",
+            diagnosis="Conjunctivitis",
+            notes="drink fluids",
+        )
+    )
+    with _categorizing_app(engine, tmp_path) as test_client:
+        response = test_client.post(
+            "/ocr",
+            files={"file": ("note.png", image_bytes, "image/png")},
+            headers=AUTH,
+        )
+    assert response.status_code == 200
+    categories = response.json()["categories"]
+    assert categories["patient_name"] == "Ada Lovelace"
+    assert categories["title"] == "Bacterial conjunctivitis"
+    assert categories["diagnosis"] == "Conjunctivitis"
+    assert categories["notes"] == "drink fluids"
+
+
+def test_ocr_categorization_opt_out(image_bytes: bytes, tmp_path: Path) -> None:
+    engine = FakeEngine(categorized=ReportCategories(patient_name="Ada"))
+    with _categorizing_app(engine, tmp_path) as test_client:
+        response = test_client.post(
+            "/ocr?categorize=false",
+            files={"file": ("note.png", image_bytes, "image/png")},
+            headers=AUTH,
+        )
+    assert response.status_code == 200
+    assert response.json()["categories"] is None
+
+
+def test_ocr_categories_null_when_engine_cannot_categorize(
+    client: TestClient, image_bytes: bytes
+) -> None:
+    response = client.post(
+        "/ocr",
+        files={"file": ("note.png", image_bytes, "image/png")},
+        headers=AUTH,
+    )
+    assert response.status_code == 200
+    assert response.json()["categories"] is None

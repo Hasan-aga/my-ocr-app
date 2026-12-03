@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from app.schemas import ModelInfo, UsageInfo
+from app.schemas import ModelInfo, ReportCategories, UsageInfo
 
 
 class EngineError(Exception):
@@ -45,5 +45,13 @@ class OcrEngine(Protocol):
     def model_info(self) -> ModelInfo: ...
 
     def recognize(self, image_path: Path) -> EngineResult: ...
+
+    def categorize(self, text: str) -> ReportCategories | None:
+        """Classify OCR text into report categories.
+
+        Returns None when the engine has no categorization-capable model or
+        when the categorization output cannot be parsed.
+        """
+        return None
 
     def warmup(self) -> None: ...

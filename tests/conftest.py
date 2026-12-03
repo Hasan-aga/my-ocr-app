@@ -10,7 +10,7 @@ from app.config import Settings
 from app.engines.base import EngineResult, ParsedLine
 from app.engines.registry import EngineRegistry
 from app.main import create_app
-from app.schemas import ModelInfo
+from app.schemas import ModelInfo, ReportCategories
 
 
 class FakeEngine:
@@ -26,6 +26,7 @@ class FakeEngine:
         ident: str | None = None,
         provider: str | None = None,
         label: str | None = None,
+        categorized: ReportCategories | None = None,
     ) -> None:
         self.lines = lines or [
             ParsedLine(text="First line", confidence=0.99, box=[10, 10, 200, 50]),
@@ -37,12 +38,16 @@ class FakeEngine:
             self.provider = provider
         if label is not None:
             self.label = label
+        self.categorized = categorized
 
     def model_info(self) -> ModelInfo:
         return ModelInfo(provider=self.provider, id=self.id, label=self.label)
 
     def recognize(self, image_path) -> EngineResult:
         return EngineResult(lines=self.lines)
+
+    def categorize(self, text: str) -> ReportCategories | None:
+        return self.categorized
 
     def warmup(self) -> None:
         return None
