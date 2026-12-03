@@ -19,6 +19,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+        fonts-dejavu-core \
+        libfribidi0 \
         libgl1 \
         libglib2.0-0 \
         libgomp1 \

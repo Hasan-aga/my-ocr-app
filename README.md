@@ -10,6 +10,7 @@ Self-hosted OCR API for note images. It runs a local PaddleOCR 3.7 engine with P
 - Multiple OCR engines: local PaddleOCR and Qwen vision models on Alibaba Cloud
 - Per-request model selection with `?model=<id>` and a server-side default
 - `GET /models` lists available engines with USD pricing
+- `POST /pdf` lays the extracted text out on the clinic letterhead template (`app/template.pdf`) and attaches extra pages when it overflows one page
 - JPEG, PNG, WebP, HEIC/HEIF, and TIFF input
 - EXIF orientation handling and automatic transparency flattening
 - Configurable image resizing and detection limits for stable CPU memory use
@@ -152,6 +153,18 @@ curl -H "Authorization: Bearer $TOKEN" \
 ```
 
 Unknown model IDs return `400` with the list of available engines.
+
+Lay the extracted text out on the clinic letterhead template and get a PDF
+back. Patient name and date go next to their labels; extra pages are
+attached automatically when the text does not fit one page:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "raw OCR text",
+       "categories": {"patient_name": "...", "diagnosis": "...", "notes": "..."}}' \
+  https://ocr.example.com/pdf -o report.pdf
+```
 
 Filter low-confidence lines:
 

@@ -20,6 +20,14 @@ class ReportCategories(BaseModel):
     notes: str | None = None
 
 
+class PdfRequest(BaseModel):
+    """Payload for POST /pdf: the extracted report to lay out on the template."""
+
+    text: str = Field(default="", max_length=50_000)
+    categories: ReportCategories | None = None
+    date: str | None = Field(default=None, max_length=32)
+
+
 class ImageInfo(BaseModel):
     width: int
     height: int
