@@ -340,6 +340,53 @@ docker build --target test -t my-ocr-app:test .
 docker run --rm my-ocr-app:test
 ```
 
+### Testing the PDF endpoint
+
+Run the targeted tests — they cover auth, single-page fill, overflow
+pagination, field placement, RTL/LTR alignment, and unbroken long words:
+
+```bash
+uv run pytest tests/test_pdf.py -v
+```
+
+The Docker test image above additionally proves the runtime pieces: the
+DejaVu font, `libfribidi0` (raqm needs it to shape Arabic), and
+`app/template.pdf` baked into the image.
+
+Smoke-test a live server (`OCR_WARMUP=false` skips the model warmup so it
+starts immediately):
+
+```bash
+OCR_WARMUP=false uv run uvicorn app.main:create_app --factory --port 8000
+```
+
+Then, in a second terminal:
+
+```bash
+TOKEN=$(sed -n 's/^OCR_API_KEY=//p' .env)
+
+# Filled letterhead: name, date, and diagnosis + notes as the body.
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"categories": {"patient_name": "جزائر جاسم محمد",
+       "diagnosis": "التهاب حاد في الجيوب الأنفية",
+       "notes": "يُنصح بمضاد حيوي لمدة خمسة أيام."}}' \
+  http://127.0.0.1:8000/pdf -o report.pdf
+
+# Long raw text: comes back as several letterhead pages.
+python3 -c 'import json; print(json.dumps({"text": " ".join(f"كلمة{i}" for i in range(1500))}))' \
+  > long.json
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d @long.json http://127.0.0.1:8000/pdf -o overflow.pdf
+```
+
+What to check in the results:
+
+- `report.pdf`: the patient name sits left of `اسم المريضة:` and the date
+  (defaults to today) left of `التاريخ:`; the body is flush right under the
+  rule with correctly joined Arabic letters
+- `overflow.pdf`: five pages, every page keeping the letterhead and footer
+- no token answers `401`; `text` longer than 50 000 characters answers `422`
+
 ## Evaluation
 
 `scripts/evaluate.py` measures CER, WER, latency, and peak RSS for a local image and ground-truth transcription:
