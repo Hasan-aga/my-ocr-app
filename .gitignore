@@ -12,3 +12,7 @@ frontend/node_modules/
 app/static/
 example-note-sm.jpg
 text.txt
+# Outputs of the /pdf smoke-test walkthrough in the README
+report.pdf
+overflow.pdf
+long.json
