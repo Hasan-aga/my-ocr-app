@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, fetchModels, runOcr } from "../api";
+import { ApiError, fetchModels, generatePdf, runOcr } from "../api";
 import type { CatalogModel, OcrResult, ReportCategories } from "../api";
 import { useAuth } from "../auth";
 
@@ -9,6 +9,11 @@ interface SelectedImage {
   name: string;
   size: number;
   url: string;
+}
+
+function describeError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError && err.status === 401) return "Session expired. Sign in again.";
+  return err instanceof Error ? err.message : fallback;
 }
 
 function CategoriesView({ categories }: { categories: ReportCategories }) {
@@ -43,6 +48,10 @@ export default function OcrPage() {
   );
   const [processing, setProcessing] = useState(false);
   const [result, setResult] = useState<OcrResult | null>(null);
+  // Letterhead PDF generated for the current result, held as a blob URL.
+  const [pdf, setPdf] = useState<{ url: string; size: number } | null>(null);
+  const pdfUrlRef = useRef<string | null>(null);
+  const printFrameRef = useRef<HTMLIFrameElement | null>(null);
 
   // One input for the camera, one for the library; both native and reliable.
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -56,6 +65,60 @@ export default function OcrPage() {
       })
       .catch(() => setStatus({ kind: "error", text: "Could not load the model list." }));
   }, []);
+
+  // Release the PDF blob URL and the off-screen print frame on unmount.
+  useEffect(() => {
+    return () => {
+      printFrameRef.current?.remove();
+      if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);
+    };
+  }, []);
+
+  function releasePdf() {
+    const url = pdfUrlRef.current;
+    pdfUrlRef.current = null;
+    setPdf(null);
+    if (url) URL.revokeObjectURL(url);
+  }
+
+  function acceptPdf(blob: Blob) {
+    const url = URL.createObjectURL(blob);
+    const previous = pdfUrlRef.current;
+    pdfUrlRef.current = url;
+    setPdf({ url, size: blob.size });
+    if (previous) URL.revokeObjectURL(previous);
+  }
+
+  // Open the system print preview for the generated PDF. Browsers print
+  // documents, not blob URLs, so the PDF is loaded into an off-screen
+  // iframe and printed from there.
+  function printPdf() {
+    if (!pdf) return;
+    let frame = printFrameRef.current;
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.setAttribute("aria-hidden", "true");
+      frame.title = "Generated PDF";
+      frame.style.cssText =
+        "position:fixed;left:-100000px;top:0;width:800px;height:600px;border:0;";
+      frame.onload = () => {
+        frame?.contentWindow?.focus();
+        frame?.contentWindow?.print();
+      };
+      document.body.appendChild(frame);
+      printFrameRef.current = frame;
+      frame.dataset.pdfUrl = pdf.url;
+      frame.src = pdf.url;
+      return;
+    }
+    if (frame.dataset.pdfUrl !== pdf.url) {
+      frame.dataset.pdfUrl = pdf.url;
+      frame.src = pdf.url; // onload prints the freshly loaded document
+      return;
+    }
+    frame.contentWindow?.focus();
+    frame.contentWindow?.print();
+  }
 
   function onFileChosen(file: File | null | undefined) {
     if (!file) return;
@@ -73,6 +136,7 @@ export default function OcrPage() {
       return { file, name: file.name || "photo.jpg", size: file.size, url };
     });
     setResult(null);
+    releasePdf();
     setStatus(null);
   }
 
@@ -84,16 +148,23 @@ export default function OcrPage() {
     setProcessing(true);
     setStatus({ kind: "info", text: "Processing…" });
     setResult(null);
+    releasePdf();
     try {
       const ocr = await runOcr(image.file, image.name, model, minConfidence);
       setResult(ocr);
-      setStatus({ kind: "success", text: "Done." });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setStatus({ kind: "error", text: "Session expired. Sign in again." });
-      } else {
-        setStatus({ kind: "error", text: err instanceof Error ? err.message : "OCR failed." });
+      // Every OCR call also produces the letterhead PDF for its result.
+      setStatus({ kind: "info", text: "Generating PDF…" });
+      try {
+        acceptPdf(await generatePdf({ text: ocr.text, categories: ocr.categories }));
+        setStatus({ kind: "success", text: "Done. PDF ready to print." });
+      } catch (err) {
+        setStatus({
+          kind: "error",
+          text: `OCR done, but the PDF failed: ${describeError(err, "PDF generation failed.")}`,
+        });
       }
+    } catch (err) {
+      setStatus({ kind: "error", text: describeError(err, "OCR failed.") });
     } finally {
       setProcessing(false);
     }
@@ -222,6 +293,14 @@ export default function OcrPage() {
               </>
             )}
           </dl>
+          {pdf && (
+            <div className="pdf-actions">
+              <button className="btn" onClick={printPdf}>
+                🖨 Print PDF
+              </button>
+              <span className="muted">report.pdf · {formatSize(pdf.size)}</span>
+            </div>
+          )}
         </section>
       )}
     </main>

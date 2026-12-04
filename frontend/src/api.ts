@@ -169,6 +169,19 @@ export async function runOcr(
   return (await response.json()) as OcrResult;
 }
 
+export async function generatePdf(payload: {
+  text: string;
+  categories?: ReportCategories | null;
+}): Promise<Blob> {
+  const response = await request("/pdf", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw await parseError(response);
+  return response.blob();
+}
+
 export async function fetchUsers(): Promise<User[]> {
   const response = await request("/admin/users");
   if (!response.ok) throw await parseError(response);

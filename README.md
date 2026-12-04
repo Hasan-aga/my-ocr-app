@@ -101,7 +101,7 @@ ocr.example.com {
 
 ## Web UI
 
-Open the service root (for example `https://ocr.hasanaga.org/`) to use the browser interface: sign in or register, take a photo with the device camera or upload an image, choose a model, and view the recognized text. The UI is a React SPA built with Vite and bundled into the image at `app/static`.
+Open the service root (for example `https://ocr.hasanaga.org/`) to use the browser interface: sign in or register, take a photo with the device camera or upload an image, choose a model, and view the recognized text. Every OCR call also generates the letterhead PDF for its result in the background; a **Print PDF** button then opens the browser's system print preview for it. The UI is a React SPA built with Vite and bundled into the image at `app/static`.
 
 ### Accounts and admin approval
 
