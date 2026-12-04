@@ -20,6 +20,7 @@ from app.images import (
     UnsupportedImageTypeError,
     prepare_image,
 )
+from app.pdf_template import PdfTemplateError, build_pdf
 from app.routes_auth import create_accounts_router, get_principal
 from app.schemas import (
     HealthResponse,
@@ -27,6 +28,7 @@ from app.schemas import (
     ModelsResponse,
     OcrLine,
     OcrResponse,
+    PdfRequest,
     ReportCategories,
 )
 from app.security import (
@@ -44,7 +46,17 @@ FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
 # Top-level path segments owned by the API; everything else falls through to
 # the single-page application.
-API_SEGMENTS = {"ocr", "models", "auth", "admin", "healthz", "docs", "redoc", "openapi.json"}
+API_SEGMENTS = {
+    "ocr",
+    "pdf",
+    "models",
+    "auth",
+    "admin",
+    "healthz",
+    "docs",
+    "redoc",
+    "openapi.json",
+}
 
 
 def resolve_static_dir() -> Path | None:
@@ -283,6 +295,27 @@ def create_app(
         finally:
             if acquired:
                 semaphore.release()
+
+    @app.post("/pdf")
+    async def pdf(
+        payload: PdfRequest,
+        principal: Annotated[Principal, Depends(get_principal)],
+    ) -> Response:
+        try:
+            data = await asyncio.to_thread(
+                build_pdf,
+                payload.text,
+                payload.categories,
+                payload.date,
+            )
+        except PdfTemplateError as exc:
+            logger.exception("PDF generation failed")
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        return Response(
+            content=data,
+            media_type="application/pdf",
+            headers={"Content-Disposition": 'inline; filename="report.pdf"'},
+        )
 
     _mount_frontend(app)
 

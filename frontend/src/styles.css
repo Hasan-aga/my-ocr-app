@@ -181,6 +181,14 @@ select {
   padding: 0.75rem;
 }
 
+.pdf-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
 .details {
   display: grid;
   grid-template-columns: max-content 1fr;
