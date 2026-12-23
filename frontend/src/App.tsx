@@ -6,16 +6,24 @@ import OcrPage from "./pages/OcrPage";
 import RegisterPage from "./pages/RegisterPage";
 import type { ReactNode } from "react";
 
+function LoadingPage() {
+  return (
+    <main className="page">
+      <p className="muted" role="status">Loading…</p>
+    </main>
+  );
+}
+
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth();
-  if (!ready) return <main className="page"><p className="muted">Loading…</p></main>;
+  if (!ready) return <LoadingPage />;
   if (!user) return <Navigate to="/login" replace />;
   return children;
 }
 
 function RequireAdmin({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth();
-  if (!ready) return null;
+  if (!ready) return <LoadingPage />;
   if (!user) return <Navigate to="/login" replace />;
   if (user.role !== "admin") return <Navigate to="/" replace />;
   return children;

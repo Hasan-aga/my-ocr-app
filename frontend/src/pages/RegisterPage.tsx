@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, register } from "../api";
+import { Icon } from "../icons";
 
 export default function RegisterPage() {
   const [username, setUsername] = useState("");
@@ -27,45 +28,76 @@ export default function RegisterPage() {
 
   return (
     <main className="page auth-page">
-      <section className="card">
-        <h1>Create account</h1>
+      <section className="card auth-card">
+        <div className="auth-brand">
+          <span className="brand-mark" aria-hidden="true">
+            <Icon name="user-plus" />
+          </span>
+          <div>
+            <h1>Create account</h1>
+            <p className="muted">New accounts need administrator approval before signing in.</p>
+          </div>
+        </div>
         {done ? (
           <>
-            <p className="status success">{done}</p>
-            <p className="muted">
+            <p className="status success" role="status">
+              {done}
+            </p>
+            <p className="auth-switch muted">
               Once approved, <Link to="/login">sign in</Link>.
             </p>
           </>
         ) : (
           <>
-            <p className="muted">New accounts need administrator approval.</p>
             <form onSubmit={onSubmit}>
-              <label htmlFor="username">Username</label>
-              <input
-                id="username"
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                minLength={3}
-                maxLength={32}
-              />
-              <label htmlFor="password">Password</label>
-              <input
-                id="password"
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={8}
-              />
-              {error && <p className="status error">{error}</p>}
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? "Creating…" : "Register"}
+              <div className="field-group">
+                <label htmlFor="username">Username</label>
+                <input
+                  id="username"
+                  type="text"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  required
+                  minLength={3}
+                  maxLength={32}
+                  aria-describedby="username-hint"
+                />
+                <p id="username-hint" className="helper-text">
+                  Use 3 to 32 characters.
+                </p>
+              </div>
+              <div className="field-group">
+                <label htmlFor="password">Password</label>
+                <input
+                  id="password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={8}
+                  aria-describedby="password-hint"
+                />
+                <p id="password-hint" className="helper-text">
+                  Use at least 8 characters.
+                </p>
+              </div>
+              {error && (
+                <p className="status error" role="alert">
+                  {error}
+                </p>
+              )}
+              <button
+                type="submit"
+                className={`btn btn-primary btn-large${busy ? " is-loading" : ""}`}
+                disabled={busy}
+              >
+                <Icon name="user-plus" />
+                <span>{busy ? "Creating account..." : "Register"}</span>
               </button>
             </form>
-            <p className="muted">
+            <p className="auth-switch muted">
               Already have an account? <Link to="/login">Sign in</Link>
             </p>
           </>

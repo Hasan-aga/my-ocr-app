@@ -101,7 +101,7 @@ ocr.example.com {
 
 ## Web UI
 
-Open the service root (for example `https://ocr.hasanaga.org/`) to use the browser interface: sign in or register, take a photo with the device camera or upload an image, choose a model, and view the recognized text. Every OCR call also generates the letterhead PDF for its result in the background; a **Print PDF** button then opens the browser's system print preview for it. The UI is a React SPA built with Vite and bundled into the image at `app/static`.
+Open the service root (for example `https://ocr.hasanaga.org/`) to use the browser interface: sign in or register, then use the **Add image** button in the bottom-right corner to take a photo or choose an existing image. Review the small preview and choose **Process image** or **Retake**. After OCR, the extracted text appears with **Edit text** and **Print PDF** actions; saving an edit regenerates the letterhead PDF with the corrected text before **Print PDF** opens the browser's system print preview. Model and confidence options are available under **OCR settings**. The UI is a React SPA built with Vite and bundled into the image at `app/static`.
 
 ### Accounts and admin approval
 
@@ -112,7 +112,7 @@ Open the service root (for example `https://ocr.hasanaga.org/`) to use the brows
 
 For scripts, the `OCR_API_KEY` bearer token from `.env` keeps working against `/ocr` and `/models` and can also be used for `/auth/me`.
 
-Camera capture uses the standard `<input type="file" accept="image/*" capture="environment">` pattern: on a phone, **Take photo** opens the device camera to snap a picture and **Choose from library** opens the photo gallery (or the desktop file picker). No permissions prompt or HTTPS requirement — the browser's native capture UI handles everything.
+Image selection uses standard `<input type="file" accept="image/*" capture="environment">` and `<input type="file" accept="image/*">` elements exposed through the bottom-right button and an accessible action sheet: on a phone, **Take photo** opens the device camera to snap a picture and **Choose image** opens the photo gallery (or the desktop file picker). No permissions prompt or HTTPS requirement — the browser's native file UI handles everything.
 
 To prevent abuse, `/ocr`, `/models`, `/auth/login`, and `/auth/register` are rate limited per client IP (10, 30, 10, and 5 requests per minute by default). Exceeding the limit returns `429` with a `Retry-After` header. Configure with `OCR_RATE_LIMIT_*_PER_MINUTE`.
 

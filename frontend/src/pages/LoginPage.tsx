@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth";
 import { ApiError } from "../api";
+import { useAuth } from "../auth";
+import { Icon } from "../icons";
 
 export default function LoginPage() {
   const { signIn, user } = useAuth();
@@ -33,33 +34,54 @@ export default function LoginPage() {
 
   return (
     <main className="page auth-page">
-      <section className="card">
-        <h1>My OCR App</h1>
-        <p className="muted">Sign in with your account</p>
+      <section className="card auth-card">
+        <div className="auth-brand">
+          <span className="brand-mark" aria-hidden="true">
+            <Icon name="scan" />
+          </span>
+          <div>
+            <h1>My OCR App</h1>
+            <p className="muted">Sign in to turn note photos into editable text.</p>
+          </div>
+        </div>
         <form onSubmit={onSubmit}>
-          <label htmlFor="username">Username</label>
-          <input
-            id="username"
-            autoComplete="username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            required
-          />
-          <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          {error && <p className="status error">{error}</p>}
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in"}
+          <div className="field-group">
+            <label htmlFor="username">Username</label>
+            <input
+              id="username"
+              type="text"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+            />
+          </div>
+          <div className="field-group">
+            <label htmlFor="password">Password</label>
+            <input
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
+          {error && (
+            <p className="status error" role="alert">
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            className={`btn btn-primary btn-large${busy ? " is-loading" : ""}`}
+            disabled={busy}
+          >
+            <Icon name="log-in" />
+            <span>{busy ? "Signing in..." : "Sign in"}</span>
           </button>
         </form>
-        <p className="muted">
+        <p className="auth-switch muted">
           No account? <Link to="/register">Register</Link> — access requires admin approval.
         </p>
       </section>
