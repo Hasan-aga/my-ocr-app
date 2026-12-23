@@ -349,6 +349,9 @@ def _mount_frontend(app: FastAPI) -> None:
         static_dir = resolve_static_dir()
         if static_dir is None:
             raise HTTPException(status_code=404, detail="Not found")
+        # `/admin` is also a client-side page even though `/admin/*` is API.
+        if full_path.rstrip("/") == "admin":
+            return FileResponse(static_dir / "index.html", media_type="text/html")
         top = full_path.split("/", 1)[0]
         if top in API_SEGMENTS:
             raise HTTPException(status_code=404, detail="Not found")

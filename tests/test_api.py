@@ -52,11 +52,13 @@ def test_static_assets_and_spa_fallback(client: TestClient, built_static: Path) 
     assert response.status_code == 200
     assert "console.log" in response.text
     # Unknown non-API path serves the app shell for client-side routing.
-    response = client.get("/some/spa/route")
-    assert response.status_code == 200
-    assert 'id="root"' in response.text
+    for route in ("/some/spa/route", "/admin"):
+        response = client.get(route)
+        assert response.status_code == 200
+        assert 'id="root"' in response.text
     # Unknown API path returns 404 instead of the shell.
     assert client.get("/ocr/nonexistent").status_code == 404
+    assert client.get("/admin/nonexistent").status_code == 404
 
 
 def test_health(client: TestClient) -> None:
